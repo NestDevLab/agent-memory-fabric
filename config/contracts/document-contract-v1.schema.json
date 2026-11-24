@@ -7,6 +7,10 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9:._-]{0,191}$"
     },
+    "gitGrantComponent": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$"
+    },
     "digest": {
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$"
@@ -51,7 +55,10 @@
         "sourceRevision": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" }
       },
       "if": { "properties": { "sourceKind": { "const": "git" } }, "required": ["sourceKind"] },
-      "then": { "required": ["sourceRevision"] },
+      "then": {
+        "required": ["sourceRevision"],
+        "properties": { "sourceInstance": { "$ref": "#/$defs/gitGrantComponent" } }
+      },
       "else": { "not": { "required": ["sourceRevision"] } }
     },
     "document": {
@@ -74,7 +81,14 @@
         "tombstone": { "type": "boolean" },
         "extraction": { "$ref": "#/$defs/extraction" },
         "provenance": { "$ref": "#/$defs/provenance" }
-      }
+      },
+      "if": {
+        "properties": {
+          "provenance": { "properties": { "sourceKind": { "const": "git" } }, "required": ["sourceKind"] }
+        },
+        "required": ["provenance"]
+      },
+      "then": { "properties": { "vaultId": { "$ref": "#/$defs/gitGrantComponent" } } }
     },
     "upsertRequest": {
       "type": "object",

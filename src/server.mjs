@@ -8,7 +8,7 @@ import { createFabricStoreFromEnv, createUnconfiguredFabricStore } from './fabri
 import { validateAmfMemoryRecord } from './amf-memory-record-validator.mjs';
 import { createCanonicalPamBridgeFromEnv, createReceiptCoordinatorFromEnv, createUnconfiguredCanonicalStore } from './canonical-memory-bridge.mjs';
 import { createContextVerifierFromEnv, createUnconfiguredContextVerifier } from './context-token.mjs';
-import { createDocumentStoreFromEnv, createUnconfiguredDocumentStore } from './document-store.mjs';
+import { createDocumentStoreFromEnv, createUnconfiguredDocumentStore, isGitGrantComponent } from './document-store.mjs';
 import { createConversationSessionRuntimeFromEnv } from './conversation-session-runtime.mjs';
 import { PURPOSES, buildContextRequest, exactContextIntersection, normalizeScopeList, scopeRequiresContext } from './access-contract.mjs';
 import { RAW_EVENT_HTTP_MAX_BODY_BYTES } from './ingest/raw-event-contract.mjs';
@@ -1024,7 +1024,7 @@ async function performDocumentWrite({ actor, policy, fabricStore, documentStore,
     if (provenance?.sourceKind === 'git') {
       const { vaultId } = request.document;
       const { sourceInstance } = provenance;
-      if (typeof vaultId !== 'string' || typeof sourceInstance !== 'string' || provenance.actor !== actor
+      if (!isGitGrantComponent(vaultId) || !isGitGrantComponent(sourceInstance) || provenance.actor !== actor
         || !policy.permissions?.includes(`documents:write:git:${vaultId}:${sourceInstance}`)) {
         throw Object.assign(new Error('forbidden'), { status: 403 });
       }

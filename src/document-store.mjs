@@ -5,6 +5,7 @@ import pg from 'pg';
 const { Pool } = pg;
 const DOCUMENT_ID = /^doc_[A-Za-z0-9_-]{16,128}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,191}$/;
+const GIT_GRANT_COMPONENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const GIT_REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const IDEMPOTENCY_KEY = /^doc:[A-Za-z0-9._-]+:[A-Za-z0-9_-]+:[1-9][0-9]*:[a-f0-9]{64}$/;
@@ -36,6 +37,10 @@ function exactKeys(value, keys) {
   return plainObject(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
 }
 
+export function isGitGrantComponent(value) {
+  return typeof value === 'string' && GIT_GRANT_COMPONENT.test(value);
+}
+
 function validateExtraction(value) {
   const keys = ['status', 'extractor', 'provider', 'textDigest', 'errorCode'];
   if (!exactKeys(value, keys) || !['not_requested', 'pending', 'extracted', 'unsupported', 'failed'].includes(value.status)) failure('document_invalid');
@@ -60,10 +65,12 @@ export function validateDocumentRequest(request, { deleting = false } = {}) {
   const provenanceKeys = ['sourceKind', 'sourceInstance', 'observedAt', 'actor'];
   if (provenance?.sourceKind === 'git') provenanceKeys.push('sourceRevision');
   if (!exactKeys(provenance, provenanceKeys) || !['obsidian', 'git'].includes(provenance.sourceKind)
-    || (provenance.sourceKind === 'git' && (typeof provenance.sourceRevision !== 'string' || !GIT_REVISION.test(provenance.sourceRevision)))
     || typeof provenance.sourceInstance !== 'string' || !IDENTIFIER.test(provenance.sourceInstance)
     || typeof provenance.actor !== 'string' || !IDENTIFIER.test(provenance.actor)
     || !Number.isFinite(Date.parse(provenance.observedAt))) failure('document_invalid');
+  if (provenance.sourceKind === 'git' && (!isGitGrantComponent(document.vaultId)
+    || !isGitGrantComponent(provenance.sourceInstance)
+    || typeof provenance.sourceRevision !== 'string' || !GIT_REVISION.test(provenance.sourceRevision))) failure('document_invalid');
   if (!IDEMPOTENCY_KEY.test(request.idempotencyKey) || request.idempotencyKey !== `doc:${document.vaultId}:${document.documentId.slice(4)}:${document.revision}:${document.contentDigest.slice(7)}`) failure('document_invalid');
   if (request.expectedRevision !== null && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0)) failure('document_invalid');
   if (deleting) {

@@ -58,8 +58,10 @@ permissions remain additive (for example, `purpose:operator_review`).
 Git writes additionally require the exact permission
 `documents:write:git:<vault-id>:<source-instance>` for the target vault and
 source. The provenance actor must match the authenticated writer. A generic
-write permission or a wildcard alone is insufficient. Obsidian documents
-retain their existing provenance shape.
+write permission or a wildcard alone is insufficient. The vault ID and source
+instance each start with a letter or digit and may additionally contain
+periods, underscores and hyphens. Obsidian documents retain their existing
+provenance shape.
 
 Actors in `allow_all` mode may access every vault. All other actors must declare
 an `allowedVaults` array in the authorization registry; a missing array fails

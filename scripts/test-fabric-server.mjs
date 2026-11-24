@@ -394,7 +394,11 @@ test('Git document writes require an exact vault and source grant for the authen
     registry.rows.push({
       token: 'git-document-test-token', active: true, actor: 'service:git-fixture', mode: 'scoped',
       allowedScopes: ['domain:main-lab'], allowedVaults: ['vault-personal'],
-      permissions: ['documents:write', 'documents:write:git:vault-personal:fixture-repository'],
+      permissions: [
+        'documents:write',
+        'documents:write:git:vault-personal:fixture-repository',
+        'documents:write:git:vault-personal:fixture:repository',
+      ],
     });
     writeRegistry();
     const request = structuredClone(documentFixture.create);
@@ -416,6 +420,7 @@ test('Git document writes require an exact vault and source grant for the authen
     assert.equal((await put({ actor: 'test-actor' }, undefined)).response.status, 403);
     assert.equal((await put({ actor: 'other-actor' }, headers)).response.status, 403);
     assert.equal((await put({ sourceInstance: 'other-repository' }, headers)).response.status, 403);
+    assert.equal((await put({ sourceInstance: 'fixture:repository' }, headers)).response.status, 403);
     assert.equal((await put({ sourceRevision: 'main' }, headers)).response.status, 400);
     const allowed = await put({}, headers);
     assert.equal(allowed.response.status, 201);

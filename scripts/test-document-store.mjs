@@ -91,6 +91,9 @@ test('Git source revision round-trips and cannot switch source identity', () => 
   assert.throws(() => store.upsert({
     ...created, document: { ...created.document, provenance: { ...provenance, sourceRevision: 'main' } },
   }), /document_invalid/);
+  assert.throws(() => store.upsert({
+    ...created, document: { ...created.document, provenance: { ...provenance, sourceInstance: 'fixture:repository' } },
+  }), /document_invalid/);
   created.document.provenance = provenance;
   assert.equal(store.upsert(created).document.provenance.sourceRevision, 'a'.repeat(40));
   assert.equal(store.upsert(created).duplicate, true);
