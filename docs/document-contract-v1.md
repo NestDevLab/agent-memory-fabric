@@ -29,6 +29,24 @@ AMF changes. The adapter verifies the commit and computes the content digest
 from the canonical bytes. The document keeps its original source instance
 across updates, renames, tombstones and restores.
 
+### Plan from a pinned Git source
+
+`planGitDocument` in `src/ingest/git-document-source.mjs` takes trusted source
+configuration containing an absolute checkout root, source instance, vault,
+writer actor and explicit document ID/path/media type mappings. Keep the
+mapping in the source operator's configuration. The caller supplies a full
+commit ID, an observation timestamp and the current authorized document
+revision, if present. The planner reads only the mapped regular UTF-8 blob,
+with a 1 MiB limit. It derives the digest from blob bytes and the source date
+from the commit.
+
+The planner returns one upsert request or `null` for an already projected
+snapshot. It rejects stale or divergent history, missing paths and implicit
+restores. Hold the returned payload for an exact retry after an uncertain
+write. For a confirmed revision conflict, read the current authorized head
+before planning again. Rename mappings preserve the source document ID.
+The planner performs no transport, grant changes or writes.
+
 ## API addendum
 
 REST and MCP use the existing v2 success/error envelopes and authorization
