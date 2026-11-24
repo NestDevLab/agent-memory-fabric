@@ -8,9 +8,9 @@ import { createFabricStoreFromEnv, createUnconfiguredFabricStore } from './fabri
 import { validateAmfMemoryRecord } from './amf-memory-record-validator.mjs';
 import { createCanonicalPamBridgeFromEnv, createReceiptCoordinatorFromEnv, createUnconfiguredCanonicalStore } from './canonical-memory-bridge.mjs';
 import { createContextVerifierFromEnv, createUnconfiguredContextVerifier } from './context-token.mjs';
-import { createDocumentStoreFromEnv, createUnconfiguredDocumentStore, isGitGrantComponent } from './document-store.mjs';
+import { createDocumentStoreFromEnv, createUnconfiguredDocumentStore } from './document-store.mjs';
 import { createConversationSessionRuntimeFromEnv } from './conversation-session-runtime.mjs';
-import { PURPOSES, buildContextRequest, exactContextIntersection, normalizeScopeList, scopeRequiresContext } from './access-contract.mjs';
+import { PURPOSES, buildContextRequest, exactContextIntersection, gitDocumentWritePermission, normalizeScopeList, scopeRequiresContext } from './access-contract.mjs';
 import { RAW_EVENT_HTTP_MAX_BODY_BYTES } from './ingest/raw-event-contract.mjs';
 import { validatePamRuntimePrivateDirFromEnv } from './operator/pam-runtime-private-dir.mjs';
 import { isVerifiedMigrationPause, loadVerifiedMigrationPauseFromEnv } from './migration-pause.mjs';
@@ -648,12 +648,12 @@ function buildToolsListResult(actor, policy) {
     },
     {
       name: 'document_upsert',
-      description: 'Ingest one revisioned editorial document. Requires documents:write.',
+      description: 'Ingest one revisioned editorial document. Requires document write access to its source.',
       inputSchema: { type: 'object', additionalProperties: false, properties: { document: { type: 'object' }, text: { type: ['string', 'null'] }, expectedRevision: { type: ['integer', 'null'] }, idempotencyKey: { type: 'string' } }, required: ['document', 'text', 'expectedRevision', 'idempotencyKey'] }
     },
     {
       name: 'document_delete',
-      description: 'Append a document tombstone revision. Requires documents:write.',
+      description: 'Append a document tombstone revision. Requires document write access to its source.',
       inputSchema: { type: 'object', additionalProperties: false, properties: { document: { type: 'object' }, expectedRevision: { type: 'integer', minimum: 1 }, idempotencyKey: { type: 'string' } }, required: ['document', 'expectedRevision', 'idempotencyKey'] }
     },
     {
@@ -1018,17 +1018,17 @@ function requireDocumentPurpose(value) {
 async function performDocumentWrite({ actor, policy, fabricStore, documentStore, request, deleting, requestId, transport }) {
   const action = deleting ? 'document_delete' : 'document_upsert';
   try {
-    requirePermission(policy, 'documents:write');
-    requireDocumentVaults(policy, [request?.document?.vaultId], 'write');
+    const vaultId = request?.document?.vaultId;
     const provenance = request?.document?.provenance;
     if (provenance?.sourceKind === 'git') {
-      const { vaultId } = request.document;
-      const { sourceInstance } = provenance;
-      if (!isGitGrantComponent(vaultId) || !isGitGrantComponent(sourceInstance) || provenance.actor !== actor
-        || !policy.permissions?.includes(`documents:write:git:${vaultId}:${sourceInstance}`)) {
+      const permission = gitDocumentWritePermission(vaultId, provenance.sourceInstance);
+      if (!permission || provenance.actor !== actor || !policy.permissions?.includes(permission)) {
         throw Object.assign(new Error('forbidden'), { status: 403 });
       }
+    } else {
+      requirePermission(policy, 'documents:write');
     }
+    requireDocumentVaults(policy, [vaultId], 'write');
     const result = deleting ? await documentStore.delete(request) : await documentStore.upsert(request);
     await auditRequired(fabricStore, { actor, action, outcome: result.duplicate ? 'duplicate' : (deleting ? 'tombstoned' : 'stored'), requestId,
       targetId: result.document.documentId, details: { vaultId: result.document.vaultId, revision: result.document.revision, transport } });

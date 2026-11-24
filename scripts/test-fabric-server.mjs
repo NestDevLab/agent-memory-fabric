@@ -392,10 +392,9 @@ test('Git document writes require an exact vault and source grant for the authen
   const documentStore = new MemoryDocumentStore();
   await withServer(async ({ api, registry, writeRegistry }) => {
     registry.rows.push({
-      token: 'git-document-test-token', active: true, actor: 'service:git-fixture', mode: 'scoped',
+      token: 'git-document-test-token', active: true, actor: 'client:git:fixture', mode: 'scoped',
       allowedScopes: ['domain:main-lab'], allowedVaults: ['vault-personal'],
       permissions: [
-        'documents:write',
         'documents:write:git:vault-personal:fixture-repository',
         'documents:write:git:vault-personal:fixture:repository',
       ],
@@ -407,7 +406,7 @@ test('Git document writes require an exact vault and source grant for the authen
       sourceKind: 'git',
       sourceInstance: 'fixture-repository',
       sourceRevision: 'a'.repeat(40),
-      actor: 'service:git-fixture',
+      actor: 'client:git:fixture',
     };
     const { documentId, path: sourcePath, sourceModifiedAt } = request.document;
     const path = `/v2/documents/${documentId}`;
@@ -422,6 +421,11 @@ test('Git document writes require an exact vault and source grant for the authen
     assert.equal((await put({ sourceInstance: 'other-repository' }, headers)).response.status, 403);
     assert.equal((await put({ sourceInstance: 'fixture:repository' }, headers)).response.status, 403);
     assert.equal((await put({ sourceRevision: 'main' }, headers)).response.status, 400);
+    assert.equal((await api(path, { method: 'PUT', headers, body: JSON.stringify(request) })).response.status, 403);
+    const otherVault = { ...request.document, vaultId: 'other-vault', provenance };
+    assert.equal((await api(path, {
+      method: 'PUT', headers, body: JSON.stringify({ ...request, document: otherVault }),
+    })).response.status, 403);
     const allowed = await put({}, headers);
     assert.equal(allowed.response.status, 201);
     assert.deepEqual(allowed.body.data.document.provenance, provenance);

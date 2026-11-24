@@ -124,6 +124,45 @@ test('document client validation rejects wildcard scopes and non-Obsidian actors
   }
 });
 
+test('provisions a Git writer with a single source grant and no general write or read access', () => {
+  const { root, options } = fixture();
+  try {
+    const gitOptions = { ...options, actor: 'client:git:synthetic', vaultId: 'vault-synthetic',
+      gitSourceInstance: 'source-synthetic', contextKeyVersion: 'ctx-git-synthetic-v1' };
+    const permission = 'documents:write:git:vault-synthetic:source-synthetic';
+    const cli = spawnSync(process.execPath, ['scripts/amf-provision-document-client.mjs',
+      '--auth-registry', options.authRegistryPath, '--policy', options.policyPath,
+      '--context-key-ring', options.contextKeyRingPath, '--handoff', options.handoffPath,
+      '--backup-root', options.backupRoot, '--backend-user-id', options.backendUserId,
+      '--service-owner-uid', String(options.serviceOwnerUid), '--actor', gitOptions.actor,
+      '--vault', gitOptions.vaultId, '--key-version', gitOptions.contextKeyVersion,
+      '--policy-revision', options.policyRevision, '--endpoint', options.endpoint,
+      '--scope', options.scopes[0], '--git-source', gitOptions.gitSourceInstance, '--dry-run'],
+    { encoding: 'utf8' });
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout).permissions, [permission]);
+    assert.equal(fs.existsSync(options.handoffPath), false);
+
+    for (const invalid of [
+      { actor: ACTOR },
+      { contextKeyVersion: KEY_VERSION },
+      { gitSourceInstance: 'source:synthetic' },
+      { gitSourceInstance: '*' },
+      { gitSourceInstance: 'x'.repeat(192) },
+      { vaultId: VAULT },
+    ]) {
+      assert.throws(() => provisionDocumentClient({ ...gitOptions, ...invalid, dryRun: true }),
+        /document_client_option_invalid/);
+    }
+    const result = asRoot(() => provisionDocumentClient(gitOptions));
+    assert.deepEqual(result.permissions, [permission]);
+    const row = json(options.authRegistryPath).rows.find(candidate => candidate.actor === gitOptions.actor);
+    assert.deepEqual(row.permissions, [permission]);
+    assert.deepEqual(row.allowedVaults, [gitOptions.vaultId]);
+    assert.deepEqual(json(path.join(options.handoffPath, 'manifest.json')).permissions, [permission]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('transaction fault restores all server inputs and removes staged handoff', () => {
   const { root, options } = fixture();
   try {

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { gitDocumentWritePermission } from '../access-contract.mjs';
 import { canonicalJson } from '../ingest/transcripts/canonical.mjs';
 
 export const RECALL_CONSUMER_HANDOFF_SCHEMA = 'amf.recall-consumer-handoff/v2';
@@ -72,11 +73,19 @@ function recallProfile() {
 }
 
 function normalizeDocumentClientOptions({ actor, vaultId, scopes, contextKeyVersion,
-  policyRevision, endpoint }) {
-  if (typeof actor !== 'string' || !/^client:obsidian:[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(actor)
+  policyRevision, endpoint, gitSourceInstance }) {
+  const gitWriter = gitSourceInstance !== undefined;
+  const sourceKind = gitWriter ? 'git' : 'obsidian';
+  const actorPattern = gitWriter
+    ? /^client:git:[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/
+    : /^client:obsidian:[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
+  const contextKeyPattern = gitWriter
+    ? /^ctx-git-[A-Za-z0-9][A-Za-z0-9._-]*$/
+    : /^ctx-obsidian-[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  if (typeof actor !== 'string' || !actorPattern.test(actor)
     || typeof vaultId !== 'string' || !SAFE_ID.test(vaultId) || vaultId.includes('*')
     || typeof contextKeyVersion !== 'string' || contextKeyVersion.length > 128
-    || !/^ctx-obsidian-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(contextKeyVersion)
+    || !contextKeyPattern.test(contextKeyVersion)
     || typeof policyRevision !== 'string' || !SAFE_ID.test(policyRevision)
     || typeof endpoint !== 'string') throw fail('document_client_option_invalid');
   let parsedEndpoint;
@@ -89,20 +98,21 @@ function normalizeDocumentClientOptions({ actor, vaultId, scopes, contextKeyVers
     || scopes.some(scope => typeof scope !== 'string' || scope !== scope.trim() || !SAFE_ID.test(scope)
       || scope.includes('*') || !/^(?:agent|person|relationship|room|domain|shared):/.test(scope))
     || new Set(scopes).size !== scopes.length) throw fail('document_client_scope_invalid');
-  const normalizedScopes = [...scopes].sort();
+  const permission = gitWriter ? gitDocumentWritePermission(vaultId, gitSourceInstance) : null;
+  if (gitWriter && (!permission || !SAFE_ID.test(permission))) throw fail('document_client_option_invalid');
   return {
     actor,
     contextKeyVersion,
-    permissions: DOCUMENT_CLIENT_PERMISSIONS,
+    permissions: gitWriter ? [permission] : DOCUMENT_CLIENT_PERMISSIONS,
     sessionOwnerActors: [],
     allowedVaults: [vaultId],
     mode: 'scoped',
     purpose: 'operator_review',
     handoffSchema: DOCUMENT_CLIENT_HANDOFF_SCHEMA,
-    backupSlug: `obsidian-${crypto.createHash('sha256').update(actor).digest('hex').slice(0, 12)}`,
+    backupSlug: `${sourceKind}-${crypto.createHash('sha256').update(actor).digest('hex').slice(0, 12)}`,
     policyRevision,
     endpoint: parsedEndpoint.toString(),
-    scopes: normalizedScopes
+    scopes: [...scopes].sort()
   };
 }
 

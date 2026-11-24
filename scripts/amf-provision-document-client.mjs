@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { provisionDocumentClient } from '../src/operator/recall-consumer-provisioning.mjs';
 
+const OPTIONAL_VALUE_OPTIONS = new Map([['--git-source', 'gitSourceInstance']]);
 const VALUE_OPTIONS = new Map([
   ['--auth-registry', 'authRegistryPath'],
   ['--policy', 'policyPath'],
@@ -29,8 +30,9 @@ function parseArguments(argv) {
       if (!value || value.startsWith('--')) throw new Error('cli_argument_value_required');
       output.scopes ||= []; output.scopes.push(value); index += 1; continue;
     }
-    if (!VALUE_OPTIONS.has(option)) throw new Error('cli_argument_unknown');
-    const key = VALUE_OPTIONS.get(option); const value = argv[index + 1];
+    const key = VALUE_OPTIONS.get(option) ?? OPTIONAL_VALUE_OPTIONS.get(option);
+    if (!key) throw new Error('cli_argument_unknown');
+    const value = argv[index + 1];
     if (!value || value.startsWith('--')) throw new Error('cli_argument_value_required');
     if (Object.hasOwn(output, key)) throw new Error('cli_argument_duplicate');
     output[key] = value; index += 1;

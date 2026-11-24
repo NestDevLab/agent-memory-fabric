@@ -73,13 +73,18 @@ REST search and read requests carry the purpose-bound token in the
 require `documents:search` and `documents:read` respectively. Purpose-specific
 permissions remain additive (for example, `purpose:operator_review`).
 
-Git writes additionally require the exact permission
+Git writes require the exact permission
 `documents:write:git:<vault-id>:<source-instance>` for the target vault and
-source. The provenance actor must match the authenticated writer. A generic
-write permission or a wildcard alone is insufficient. The vault ID and source
-instance each start with a letter or digit and may additionally contain
-periods, underscores and hyphens. Obsidian documents retain their existing
-provenance shape.
+source, along with the vault write grant. The provenance actor must match the
+authenticated writer. The vault ID and source instance each start with a letter
+or digit and may additionally contain periods, underscores and hyphens.
+Obsidian writes continue to require `documents:write`.
+
+The AMF document-client provisioner accepts `--git-source <source-instance>`
+with a `client:git:…` actor and a `ctx-git-…` context key version. This profile
+has one vault and one Git write permission. It cannot read or search documents
+or memory, or write Obsidian documents. Use an independently authorized
+document reader to look up revisions or verify ingestion.
 
 Actors in `allow_all` mode may access every vault. All other actors must declare
 an `allowedVaults` array in the authorization registry; a missing array fails

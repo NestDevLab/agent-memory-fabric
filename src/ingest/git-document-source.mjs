@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { isGitGrantComponent, validateDocumentRequest } from '../document-store.mjs';
+import { isGitGrantComponent } from '../access-contract.mjs';
+import { validateDocumentRequest } from '../document-store.mjs';
 
 const COMMIT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const DOCUMENT_ID = /^doc_[A-Za-z0-9_-]{16,128}$/;

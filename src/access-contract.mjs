@@ -1,3 +1,4 @@
+const GIT_GRANT_COMPONENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/;
 const OPAQUE_TAG = /^hmac-sha256:[A-Za-z0-9._-]{1,128}:[a-f0-9]{64}$/;
 const CONTEXT_KEYS = new Set(['actor', 'sender', 'conversation', 'room', 'person', 'relationship', 'thread']);
 export const PURPOSES = Object.freeze(['conversation_recall', 'continuity_resume', 'incident_debug', 'operator_review', 'memory_curation']);
@@ -52,4 +53,13 @@ export function buildContextRequest(operation, input = {}) {
     view: input.view === 'original' ? 'original' : 'redacted', query: String(input.query || ''),
     cursor: input.cursor || null, limit: Number(input.limit || 100), from: input.from || null, to: input.to || null };
   throw new Error('context_operation_invalid');
+}
+
+export function isGitGrantComponent(value) {
+  return typeof value === 'string' && GIT_GRANT_COMPONENT.test(value);
+}
+
+export function gitDocumentWritePermission(vaultId, sourceInstance) {
+  if (!isGitGrantComponent(vaultId) || !isGitGrantComponent(sourceInstance)) return null;
+  return `documents:write:git:${vaultId}:${sourceInstance}`;
 }

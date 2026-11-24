@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 import pg from 'pg';
+import { isGitGrantComponent } from './access-contract.mjs';
 
 const { Pool } = pg;
 const DOCUMENT_ID = /^doc_[A-Za-z0-9_-]{16,128}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,191}$/;
-const GIT_GRANT_COMPONENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,191}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const GIT_REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const IDEMPOTENCY_KEY = /^doc:[A-Za-z0-9._-]+:[A-Za-z0-9_-]+:[1-9][0-9]*:[a-f0-9]{64}$/;
@@ -35,10 +35,6 @@ function safeRelativePath(value) {
 
 function exactKeys(value, keys) {
   return plainObject(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-}
-
-export function isGitGrantComponent(value) {
-  return typeof value === 'string' && GIT_GRANT_COMPONENT.test(value);
 }
 
 function validateExtraction(value) {
