@@ -22,6 +22,13 @@ content digests are observations and must never be used alone as permanent
 identity. A scanner may use filesystem identity plus digest as rename evidence,
 but ambiguous matches become delete/create rather than an automatic merge.
 
+Git-backed documents use `provenance.sourceKind: "git"` and a full lowercase
+commit object ID in `provenance.sourceRevision`. The source revision identifies
+the observed Git commit. The numeric document revision still tracks accepted
+AMF changes. The adapter verifies the commit and computes the content digest
+from the canonical bytes. The document keeps its original source instance
+across updates, renames, tombstones and restores.
+
 ## API addendum
 
 REST and MCP use the existing v2 success/error envelopes and authorization
@@ -47,6 +54,12 @@ REST search and read requests carry the purpose-bound token in the
 `contextToken`. Write requests require `documents:write`; search and read
 require `documents:search` and `documents:read` respectively. Purpose-specific
 permissions remain additive (for example, `purpose:operator_review`).
+
+Git writes additionally require the exact permission
+`documents:write:git:<vault-id>:<source-instance>` for the target vault and
+source. The provenance actor must match the authenticated writer. A generic
+write permission or a wildcard alone is insufficient. Obsidian documents
+retain their existing provenance shape.
 
 Actors in `allow_all` mode may access every vault. All other actors must declare
 an `allowedVaults` array in the authorization registry; a missing array fails

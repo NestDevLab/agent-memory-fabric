@@ -1020,6 +1020,15 @@ async function performDocumentWrite({ actor, policy, fabricStore, documentStore,
   try {
     requirePermission(policy, 'documents:write');
     requireDocumentVaults(policy, [request?.document?.vaultId], 'write');
+    const provenance = request?.document?.provenance;
+    if (provenance?.sourceKind === 'git') {
+      const { vaultId } = request.document;
+      const { sourceInstance } = provenance;
+      if (typeof vaultId !== 'string' || typeof sourceInstance !== 'string' || provenance.actor !== actor
+        || !policy.permissions?.includes(`documents:write:git:${vaultId}:${sourceInstance}`)) {
+        throw Object.assign(new Error('forbidden'), { status: 403 });
+      }
+    }
     const result = deleting ? await documentStore.delete(request) : await documentStore.upsert(request);
     await auditRequired(fabricStore, { actor, action, outcome: result.duplicate ? 'duplicate' : (deleting ? 'tombstoned' : 'stored'), requestId,
       targetId: result.document.documentId, details: { vaultId: result.document.vaultId, revision: result.document.revision, transport } });

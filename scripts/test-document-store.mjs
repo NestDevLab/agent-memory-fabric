@@ -79,6 +79,33 @@ test('document store rejects stale revisions, path collisions, traversal, and id
   assert.throws(() => store.search({ query: 'memory', vaultIds: Array.from({ length: 65 }, (_, index) => `vault-${index}`) }), /document_invalid/);
 });
 
+test('Git source revision round-trips and cannot switch source identity', () => {
+  const store = new MemoryDocumentStore();
+  const created = structuredClone(fixture.create);
+  const provenance = {
+    ...created.document.provenance,
+    sourceKind: 'git',
+    sourceInstance: 'fixture-repository',
+    sourceRevision: 'a'.repeat(40),
+  };
+  assert.throws(() => store.upsert({
+    ...created, document: { ...created.document, provenance: { ...provenance, sourceRevision: 'main' } },
+  }), /document_invalid/);
+  created.document.provenance = provenance;
+  assert.equal(store.upsert(created).document.provenance.sourceRevision, 'a'.repeat(40));
+  assert.equal(store.upsert(created).duplicate, true);
+  assert.throws(() => store.upsert(fixture.rename), /revision_conflict/);
+
+  const renamed = structuredClone(fixture.rename);
+  renamed.document.provenance = { ...provenance, sourceRevision: 'b'.repeat(64) };
+  assert.throws(() => store.upsert({
+    ...renamed, document: { ...renamed.document, provenance: { ...renamed.document.provenance, sourceInstance: 'other-repository' } },
+  }), /revision_conflict/);
+  store.upsert(renamed);
+  assert.equal(store.read({ documentId: created.document.documentId, revision: 1 }).provenance.sourceRevision, 'a'.repeat(40));
+  assert.equal(store.read({ documentId: created.document.documentId }).provenance.sourceRevision, 'b'.repeat(64));
+});
+
 test('PostgreSQL store conforms to the same lifecycle with parameterized transactions', async () => {
   const pool = new FakeDocumentPool(); const store = new PostgresDocumentStore({ pool });
   assert.equal((await store.upsert(fixture.create)).duplicate, false);

@@ -44,11 +44,15 @@
       "additionalProperties": false,
       "required": ["sourceKind", "sourceInstance", "observedAt", "actor"],
       "properties": {
-        "sourceKind": { "const": "obsidian" },
+        "sourceKind": { "enum": ["obsidian", "git"] },
         "sourceInstance": { "$ref": "#/$defs/identifier" },
         "observedAt": { "type": "string", "format": "date-time" },
-        "actor": { "$ref": "#/$defs/identifier" }
-      }
+        "actor": { "$ref": "#/$defs/identifier" },
+        "sourceRevision": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" }
+      },
+      "if": { "properties": { "sourceKind": { "const": "git" } }, "required": ["sourceKind"] },
+      "then": { "required": ["sourceRevision"] },
+      "else": { "not": { "required": ["sourceRevision"] } }
     },
     "document": {
       "type": "object",

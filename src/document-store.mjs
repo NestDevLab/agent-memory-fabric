@@ -6,6 +6,7 @@ const { Pool } = pg;
 const DOCUMENT_ID = /^doc_[A-Za-z0-9_-]{16,128}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,191}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
+const GIT_REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const IDEMPOTENCY_KEY = /^doc:[A-Za-z0-9._-]+:[A-Za-z0-9_-]+:[1-9][0-9]*:[a-f0-9]{64}$/;
 
 function failure(message, status = 400) {
@@ -56,8 +57,13 @@ export function validateDocumentRequest(request, { deleting = false } = {}) {
     || (document.sourceModifiedAt !== null && !Number.isFinite(Date.parse(document.sourceModifiedAt))) || typeof document.tombstone !== 'boolean') failure('document_invalid');
   validateExtraction(document.extraction);
   const provenance = document.provenance;
-  if (!exactKeys(provenance, ['sourceKind', 'sourceInstance', 'observedAt', 'actor']) || provenance.sourceKind !== 'obsidian'
-    || !IDENTIFIER.test(provenance.sourceInstance) || !IDENTIFIER.test(provenance.actor) || !Number.isFinite(Date.parse(provenance.observedAt))) failure('document_invalid');
+  const provenanceKeys = ['sourceKind', 'sourceInstance', 'observedAt', 'actor'];
+  if (provenance?.sourceKind === 'git') provenanceKeys.push('sourceRevision');
+  if (!exactKeys(provenance, provenanceKeys) || !['obsidian', 'git'].includes(provenance.sourceKind)
+    || (provenance.sourceKind === 'git' && (typeof provenance.sourceRevision !== 'string' || !GIT_REVISION.test(provenance.sourceRevision)))
+    || typeof provenance.sourceInstance !== 'string' || !IDENTIFIER.test(provenance.sourceInstance)
+    || typeof provenance.actor !== 'string' || !IDENTIFIER.test(provenance.actor)
+    || !Number.isFinite(Date.parse(provenance.observedAt))) failure('document_invalid');
   if (!IDEMPOTENCY_KEY.test(request.idempotencyKey) || request.idempotencyKey !== `doc:${document.vaultId}:${document.documentId.slice(4)}:${document.revision}:${document.contentDigest.slice(7)}`) failure('document_invalid');
   if (request.expectedRevision !== null && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 0)) failure('document_invalid');
   if (deleting) {
@@ -80,6 +86,12 @@ function assertTransition(current, request) {
     return;
   }
   if (current.vaultId !== document.vaultId || expectedRevision !== current.revision || document.revision !== current.revision + 1) failure('revision_conflict', 409);
+  const previousSource = current.provenance;
+  const nextSource = document.provenance;
+  if ((previousSource.sourceKind === 'git' || nextSource.sourceKind === 'git')
+    && (previousSource.sourceKind !== nextSource.sourceKind || previousSource.sourceInstance !== nextSource.sourceInstance)) {
+    failure('revision_conflict', 409);
+  }
 }
 
 function validateSearchRequest({ query, vaultIds, limit = 20 } = {}) {

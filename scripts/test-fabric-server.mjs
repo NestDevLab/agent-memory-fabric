@@ -388,6 +388,60 @@ test('document REST and MCP enforce revision, vault ACL, context binding, and au
   }, { documentStore });
 });
 
+test('Git document writes require an exact vault and source grant for the authenticated actor', async () => {
+  const documentStore = new MemoryDocumentStore();
+  await withServer(async ({ api, registry, writeRegistry }) => {
+    registry.rows.push({
+      token: 'git-document-test-token', active: true, actor: 'service:git-fixture', mode: 'scoped',
+      allowedScopes: ['domain:main-lab'], allowedVaults: ['vault-personal'],
+      permissions: ['documents:write', 'documents:write:git:vault-personal:fixture-repository'],
+    });
+    writeRegistry();
+    const request = structuredClone(documentFixture.create);
+    const provenance = {
+      ...request.document.provenance,
+      sourceKind: 'git',
+      sourceInstance: 'fixture-repository',
+      sourceRevision: 'a'.repeat(40),
+      actor: 'service:git-fixture',
+    };
+    const { documentId, path: sourcePath, sourceModifiedAt } = request.document;
+    const path = `/v2/documents/${documentId}`;
+    const headers = { authorization: 'Bearer git-document-test-token' };
+    const put = (patch, auth) => api(path, {
+      method: 'PUT',
+      headers: auth,
+      body: JSON.stringify({ ...request, document: { ...request.document, provenance: { ...provenance, ...patch } } }),
+    });
+    assert.equal((await put({ actor: 'test-actor' }, undefined)).response.status, 403);
+    assert.equal((await put({ actor: 'other-actor' }, headers)).response.status, 403);
+    assert.equal((await put({ sourceInstance: 'other-repository' }, headers)).response.status, 403);
+    assert.equal((await put({ sourceRevision: 'main' }, headers)).response.status, 400);
+    const allowed = await put({}, headers);
+    assert.equal(allowed.response.status, 201);
+    assert.deepEqual(allowed.body.data.document.provenance, provenance);
+
+    const searchInput = { query: 'memory fabric', vaultIds: ['vault-personal'], purpose: 'operator_review' };
+    const searchToken = contextTokenFor({ purpose: searchInput.purpose, operation: 'documents_search', input: searchInput });
+    const search = await api('/v2/documents/search', {
+      method: 'POST', headers: { 'x-amf-context-token': searchToken }, body: JSON.stringify(searchInput),
+    });
+    assert.equal(search.response.status, 200);
+    const [found] = search.body.data.items;
+    assert.equal(found.path, sourcePath);
+    assert.equal(found.sourceModifiedAt, sourceModifiedAt);
+    assert.deepEqual(found.provenance, provenance);
+
+    const readInput = { documentId, revision: 1, purpose: 'operator_review' };
+    const readToken = contextTokenFor({ purpose: readInput.purpose, operation: 'document_read', input: readInput });
+    const read = await api('/v2/documents/read', {
+      method: 'POST', headers: { 'x-amf-context-token': readToken }, body: JSON.stringify(readInput),
+    });
+    assert.equal(read.response.status, 200);
+    assert.deepEqual(read.body.data.document.provenance, provenance);
+  }, { documentStore });
+});
+
 test('operation grants allow read wildcards but keep proposals and document writes fail-closed', async () => {
   const documentStore = new MemoryDocumentStore();
   await withServer(async ({ api, registry, writeRegistry }) => {
