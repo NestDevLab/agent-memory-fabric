@@ -36,5 +36,14 @@
   "syncwheel_tracking": "git-tracked",
   "syncwheel_worktree_root": "var/syncwheel",
   "repository_mode": "delivery",
-  "channels": []
+  "channels": [],
+  "authority": {
+    "mode": "ai-managed",
+    "allow": [
+      "source_change"
+    ],
+    "deny": [
+      "destructive_rewrite"
+    ]
+  }
 }

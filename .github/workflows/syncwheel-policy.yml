@@ -1,0 +1,32 @@
+name: Syncwheel policy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Source authority policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source-only authority
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import pathlib
+          import subprocess
+          manifest = json.loads(pathlib.Path('.syncwheel/manifest.json').read_text())
+          assert manifest['syncwheel_tracking'] == 'git-tracked'
+          authority = manifest['authority']
+          assert authority['mode'] == 'ai-managed'
+          assert set(authority['allow']) == {'source_change'}
+          assert 'destructive_rewrite' in authority['deny']
+          tracked = subprocess.check_output(['git', 'ls-files', '.syncwheel'], text=True).splitlines()
+          assert not any(path.endswith('.local.json') for path in tracked)
+          print('Shared tracking and source-only authority validated')
+          PYTHON
