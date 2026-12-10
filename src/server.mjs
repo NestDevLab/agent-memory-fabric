@@ -2658,9 +2658,16 @@ const requestHandler = async (req, res) => {
 };
 const applicationServer = http.createServer((req, res) => {
   requestHandler(req, res).catch((error) => {
+    let pathname = '[invalid-request-target]';
+    try {
+      // Use a fixed base so a malformed Host cannot defeat query redaction.
+      pathname = new URL(req.url || '', 'http://localhost').pathname;
+    } catch {
+      // Never fall back to the raw request target: it may contain credentials.
+    }
     logEvent('request_handler_failed', {
       method: req.method,
-      path: String(req.url || ''),
+      path: pathname,
       error: safeError(error),
       statusCode: 503
     });
@@ -2669,7 +2676,6 @@ const applicationServer = http.createServer((req, res) => {
       return;
     }
     const requestId = crypto.randomUUID();
-    const pathname = String(req.url || '').split('?', 1)[0];
     if (pathname.startsWith('/v2/')) {
       const failure = v2Error(requestId, Object.assign(new Error('service_unavailable'), { status: 503 }), 503);
       json(res, failure.status, failure.body);

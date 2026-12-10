@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -203,6 +204,53 @@ async function withServer(run, { sessionOptions, clock, configuredSessionReader 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test('request handler failure logs omit query credentials and retain sanitized context', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'log', line => logs.push(line));
+  const token = 'synthetic-query-credential';
+  const cases = [
+    { target: `/mcp/example/sse/session?access_token=${token}&extra=synthetic-extra`, path: '/mcp/example/sse/session' },
+    { target: `/v1/memory/search?access_token=${token}`, path: '/v1/memory/search' },
+    { target: `http://example.invalid/v2/memory/search?access_token=${token}`, path: '/v2/memory/search' },
+    { target: `/v2/memory/search?access_token=${token}`, host: '[', path: '/v2/memory/search', errorCode: 'internal_error' },
+    { target: `http://[/?access_token=${token}`, path: '[invalid-request-target]', errorCode: 'internal_error' }
+  ];
+  await withServer(async ({ baseUrl }) => {
+    for (const scenario of cases) {
+      logs.length = 0;
+      const result = await new Promise((resolve, reject) => {
+        const request = http.request(baseUrl, {
+          method: 'GET', path: scenario.target,
+          headers: { host: scenario.host || 'example.invalid', connection: 'close' }
+        }, response => {
+          let body = '';
+          response.setEncoding('utf8');
+          response.on('data', chunk => { body += chunk; });
+          response.on('end', () => resolve({ status: response.statusCode, body }));
+          response.on('error', reject);
+        });
+        request.on('error', reject);
+        request.end();
+      });
+      assert.equal(result.status, 503);
+      assert.match(result.body, /service_unavailable/);
+      assert.equal(logs.length, 1);
+      const event = JSON.parse(logs[0]);
+      assert.equal(event.event, 'request_handler_failed');
+      assert.equal(event.method, 'GET');
+      assert.equal(event.path, scenario.path);
+      assert.equal(event.statusCode, 503);
+      assert.deepEqual(event.error, { code: scenario.errorCode || 'service_unavailable', status: scenario.errorCode ? 500 : 503 });
+      assert.equal(logs.join('\n').includes(token), false);
+      assert.equal(logs.join('\n').includes('access_token'), false);
+      assert.equal(logs.join('\n').includes('synthetic-extra'), false);
+    }
+  }, {
+    // Fail before route-specific catches to exercise the real top-level rejection handler.
+    clock: () => { throw Object.assign(new Error('service_unavailable'), { status: 503 }); }
+  });
+});
 
 test('v2 REST queues idempotently while canonical read never exposes proposal payloads', async () => {
   await withServer(async ({ api, fabricStore }) => {
